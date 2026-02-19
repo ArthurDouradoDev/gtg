@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GtG Trainer Pro</title>
+    <link rel="icon" type="image/png" href="icone-gtg.png">
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+            --accent: #38bdf8;
+            --danger: #ef4444;
+            --success: #22c55e;
+            --warning: #f59e0b;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            background-color: var(--card);
+            padding: 2rem;
+            border-radius: 1rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+            max-width: 400px;
+            width: 100%;
+        }
+
+        h1 { margin-top: 0; font-size: 1.5rem; text-align: center; color: var(--accent); }
+        
+        .form-group { margin-bottom: 1rem; }
+        
+        label { display: block; margin-bottom: 0.5rem; font-size: 0.9rem; opacity: 0.8; }
+        
+        input[type="time"], select {
+            width: 100%;
+            padding: 0.8rem;
+            background: #0f172a;
+            border: 1px solid #334155;
+            color: white;
+            border-radius: 0.5rem;
+            font-size: 1.1rem;
+            box-sizing: border-box;
+        }
+
+        /* Status de Permissão */
+        .status-box {
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+        }
+        .status-blocked { background: rgba(239, 68, 68, 0.2); border: 1px solid var(--danger); color: #fca5a5; }
+        .status-granted { background: rgba(34, 197, 94, 0.2); border: 1px solid var(--success); color: #86efac; }
+        .status-default { background: rgba(245, 158, 11, 0.2); border: 1px solid var(--warning); color: #fcd34d; }
+
+        .btn-primary {
+            width: 100%;
+            padding: 1rem;
+            background-color: var(--accent);
+            color: #0f172a;
+            border: none;
+            border-radius: 0.5rem;
+            font-weight: 800;
+            font-size: 1rem;
+            cursor: pointer;
+            margin-top: 1rem;
+            text-transform: uppercase;
+        }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .btn-test {
+            width: 100%;
+            padding: 0.5rem;
+            background: transparent;
+            border: 1px dashed var(--text);
+            color: var(--text);
+            opacity: 0.5;
+            margin-bottom: 1rem;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+        .btn-test:hover { opacity: 1; }
+
+        .schedule-list {
+            margin-top: 2rem;
+            border-top: 1px solid #334155;
+            padding-top: 1rem;
+        }
+
+        .slot {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.8rem;
+            border-bottom: 1px solid #334155;
+            align-items: center;
+        }
+
+        .slot.past { opacity: 0.4; text-decoration: line-through; }
+        .slot.active { border-left: 4px solid var(--success); background: rgba(34, 197, 94, 0.1); }
+        
+        /* OVERLAY ALARME */
+        #alarmOverlay {
+            display: none; position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(220, 38, 38, 0.98);
+            z-index: 9999;
+            flex-direction: column; align-items: center; justify-content: center;
+            animation: pulse-bg 0.8s infinite alternate;
+        }
+
+        @keyframes pulse-bg {
+            from { background-color: rgba(220, 38, 38, 0.95); }
+            to { background-color: rgba(153, 27, 27, 0.95); }
+        }
+
+        .btn-stop {
+            padding: 2rem; font-size: 1.5rem; background: white; color: #ef4444;
+            border: none; border-radius: 100px; font-weight: 900; cursor: pointer;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>⚡ GtG Trainer <span style="font-size:0.6em; color:#64748b">v2.1</span></h1>
+    
+    <div id="permStatus" class="status-box status-default" onclick="AlarmSystem.requestPerms()">
+        <span id="permIcon">⚠️</span>
+        <span id="permText">Clique aqui para habilitar Notificações</span>
+    </div>
+
+    <button class="btn-test" onclick="AlarmSystem.test()">🔊 Testar Volume e Alerta</button>
+
+    <div class="form-group">
+        <label>Café da Manhã</label>
+        <input type="time" id="breakfastTime" value="07:00">
+    </div>
+
+    <div class="form-group">
+        <label>Almoço</label>
+        <input type="time" id="lunchTime" value="12:00">
+    </div>
+
+    <div class="form-group">
+        <label>Tipo de Alarme</label>
+        <select id="alarmType">
+            <option value="both">Som Persistente + Notificação</option>
+            <option value="sound">Apenas Som</option>
+            <option value="text">Apenas Notificação</option>
+        </select>
+    </div>
+
+    <button id="btnStart" class="btn-primary" onclick="App.generateSchedule()">Gerar e Ativar</button>
+    
+    <div id="scheduleContainer" class="schedule-list"></div>
+</div>
+
+<div id="alarmOverlay">
+    <h2 style="color:white; font-size: 3rem; margin-bottom: 20px;">TREINAR!</h2>
+    <button class="btn-stop" onclick="AlarmSystem.stop()">PARAR ALARME</button>
+</div>
+
+<script>
+    const AlarmSystem = {
+        audioCtx: null,
+        intervalId: null,
+        
+        checkPermission: function() {
+            const el = document.getElementById('permStatus');
+            const icon = document.getElementById('permIcon');
+            const text = document.getElementById('permText');
+            
+            if (Notification.permission === "granted") {
+                el.className = "status-box status-granted";
+                icon.innerHTML = "✅";
+                text.innerHTML = "Sistema Pronto: Notificações Ativas";
+                return true;
+            } else if (Notification.permission === "denied") {
+                el.className = "status-box status-blocked";
+                icon.innerHTML = "🚫";
+                text.innerHTML = "BLOQUEADO: Clique no cadeado da URL e permita.";
+                return false;
+            } else {
+                el.className = "status-box status-default";
+                icon.innerHTML = "⚠️";
+                text.innerHTML = "Clique aqui para Autorizar Notificações";
+                return false;
+            }
+        },
+
+        requestPerms: function() {
+            Notification.requestPermission().then(() => {
+                this.checkPermission();
+                this.initAudio(); // Já aproveita o clique para liberar o áudio
+            });
+        },
+
+        initAudio: function() {
+            if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
+        },
+
+        playTone: function() {
+            if (!this.audioCtx) return;
+            const osc = this.audioCtx.createOscillator();
+            const gain = this.audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(this.audioCtx.destination);
+            
+            osc.type = 'sawtooth'; // Som mais "rasgado"
+            osc.frequency.setValueAtTime(600, this.audioCtx.currentTime);
+            osc.frequency.linearRampToValueAtTime(900, this.audioCtx.currentTime + 0.1);
+            
+            gain.gain.setValueAtTime(0.2, this.audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, this.audioCtx.currentTime + 0.5);
+
+            osc.start();
+            osc.stop(this.audioCtx.currentTime + 0.5);
+        },
+
+        start: function() {
+            this.initAudio();
+            document.getElementById('alarmOverlay').style.display = 'flex';
+            
+            const type = document.getElementById('alarmType').value;
+            
+            // Notificação Visual do Sistema
+            if (type !== 'sound' && Notification.permission === "granted") {
+                new Notification("GREASE THE GROOVE", {
+                    body: "Hora de fazer força!",
+                    requireInteraction: true,
+                    tag: 'gtg-alert' // Evita spam de múltiplas notificações
+                });
+            }
+
+            // Loop Sonoro
+            if (type !== 'text') {
+                this.playTone();
+                this.intervalId = setInterval(() => {
+                    this.playTone();
+                    if (navigator.vibrate) navigator.vibrate(200);
+                }, 1000);
+            }
+        },
+
+        stop: function() {
+            clearInterval(this.intervalId);
+            document.getElementById('alarmOverlay').style.display = 'none';
+        },
+
+        test: function() {
+            this.requestPerms(); // Tenta pedir permissão se não tiver
+            this.start();
+            // Auto-stop só no teste
+            setTimeout(() => { if(document.getElementById('alarmOverlay').style.display === 'flex') this.stop() }, 3000);
+        }
+    };
+
+    const App = {
+        schedule: [],
+        isActive: false,
+
+        init: function() {
+            this.loadSettings();
+            AlarmSystem.checkPermission();
+            setInterval(() => this.loop(), 5000); // Check a cada 5s
+        },
+
+        // ... (Funções utilitárias mantidas iguais: addHours, parseTime, saveSettings) ...
+        addHours: function(d, h) { return new Date(d.getTime() + h * 3600000); },
+        parseTime: function(s) { const [h,m] = s.split(':'); const d = new Date(); d.setHours(h,m,0,0); return d; },
+        formatTime: function(d) { return d.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}); },
+        saveSettings: function() {
+            localStorage.setItem('gtg_bf', document.getElementById('breakfastTime').value);
+            localStorage.setItem('gtg_ln', document.getElementById('lunchTime').value);
+            localStorage.setItem('gtg_tp', document.getElementById('alarmType').value);
+        },
+        loadSettings: function() {
+            if(localStorage.getItem('gtg_bf')) document.getElementById('breakfastTime').value = localStorage.getItem('gtg_bf');
+            if(localStorage.getItem('gtg_ln')) document.getElementById('lunchTime').value = localStorage.getItem('gtg_ln');
+            if(localStorage.getItem('gtg_tp')) document.getElementById('alarmType').value = localStorage.getItem('gtg_tp');
+        },
+        // ...
+
+        generateSchedule: function() {
+            // Check Final de Segurança
+            if (Notification.permission !== 'granted') {
+                AlarmSystem.requestPerms();
+                // Não bloqueia o uso, mas avisa
+            }
+            AlarmSystem.initAudio();
+            this.saveSettings();
+            
+            const bf = this.parseTime(document.getElementById('breakfastTime').value);
+            const ln = this.parseTime(document.getElementById('lunchTime').value);
+            const end = this.parseTime("22:00");
+            
+            if (ln <= bf) return alert("Almoço deve ser depois do café!");
+
+            this.schedule = [];
+            
+            // Manhã
+            let c = new Date(bf);
+            while (c < ln) {
+                this.schedule.push({ t: new Date(c), done: false });
+                c = this.addHours(c, 1);
+            }
+            
+            // Tarde
+            c = this.addHours(ln, 2);
+            while (c <= end) {
+                this.schedule.push({ t: new Date(c), done: false });
+                c = this.addHours(c, 1);
+            }
+
+            this.isActive = true;
+            this.render();
+        },
+
+        loop: function() {
+            if (!this.isActive) return;
+            const now = new Date();
+            let changed = false;
+
+            this.schedule.forEach(s => {
+                // Se já passou, ignora
+                if (s.done) return;
+
+                // Se é a hora exata (janela de 1 min)
+                if (s.t.getHours() === now.getHours() && s.t.getMinutes() === now.getMinutes()) {
+                    s.done = true;
+                    AlarmSystem.start();
+                    changed = true;
+                }
+            });
+            if (changed || this.isActive) this.render();
+        },
+
+        render: function() {
+            const el = document.getElementById('scheduleContainer');
+            el.innerHTML = '';
+            const now = new Date();
+
+            this.schedule.forEach(s => {
+                const diff = (s.t - now) / 60000;
+                let cls = ''; let txt = 'Aguardando';
+
+                if (s.done || diff < -1) {
+                    cls = 'past'; txt = 'Concluído';
+                } else if (diff <= 1 && diff > -1) {
+                    cls = 'active'; txt = 'AGORA';
+                }
+
+                const d = document.createElement('div');
+                d.className = `slot ${cls}`;
+                d.innerHTML = `<b>${this.formatTime(s.t)}</b> <small>${txt}</small>`;
+                el.appendChild(d);
+            });
+        }
+    };
+
+    App.init();
+</script>
+</body>
+</html>
